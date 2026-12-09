@@ -5,9 +5,13 @@ module pipeline_checker #(
     parameter integer WIDTH = 64,
     parameter integer EXTRA_REGS = 0,
     parameter bit ASCENDING = 1,
-    parameter integer TRANSACTIONS = 24
+    parameter integer TRANSACTIONS = 24,
+    parameter integer CUT_EVERY = 0
 ) (output reg done = 0);
-    localparam integer LATENCY = EXTRA_REGS+2;
+    localparam integer LOG_SIZE = (SIZE > 1) ? $clog2(SIZE) : 0;
+    localparam integer LEVELS = LOG_SIZE * (LOG_SIZE + 1) / 2;
+    localparam integer CUTS = (CUT_EVERY > 0 && LEVELS > 1) ? (LEVELS-1)/CUT_EVERY : 0;
+    localparam integer LATENCY = EXTRA_REGS+2+CUTS;
     reg clk = 0;
     always #1 clk = !clk;
     reg rst = 1;
@@ -24,7 +28,7 @@ module pipeline_checker #(
     integer position;
 
     bitonic_timing_top #(.SIZE(SIZE), .WIDTH(WIDTH), .EXTRA_REGS(EXTRA_REGS),
-        .ASCENDING(ASCENDING)) dut (
+        .ASCENDING(ASCENDING), .CUT_EVERY(CUT_EVERY)) dut (
         .clk(clk), .rst(rst), .in_valid(in_valid), .in_flat(in_flat),
         .out_valid(out_valid), .out_flat(out_flat)
     );
@@ -86,7 +90,7 @@ module pipeline_checker #(
 endmodule
 
 module bitonic_pipeline_tb;
-    wire [20:0] done;
+    wire [28:0] done;
     for (genvar extra = 0; extra <= 6; extra++) begin : candidates
         pipeline_checker #(.EXTRA_REGS(extra)) ascending(done[extra]);
         pipeline_checker #(.EXTRA_REGS(extra), .ASCENDING(0)) descending(done[extra+7]);
@@ -98,6 +102,14 @@ module bitonic_pipeline_tb;
     pipeline_checker #(.SIZE(64), .EXTRA_REGS(8), .ASCENDING(0)) c64(done[18]);
     pipeline_checker #(.SIZE(256), .EXTRA_REGS(12)) c256(done[19]);
     pipeline_checker #(.EXTRA_REGS(10)) tail10(done[20]);
+    pipeline_checker #(.WIDTH(32), .CUT_EVERY(1)) cut1(done[21]);
+    pipeline_checker #(.WIDTH(32), .CUT_EVERY(2), .ASCENDING(0)) cut2(done[22]);
+    pipeline_checker #(.WIDTH(32), .CUT_EVERY(3)) cut3(done[23]);
+    pipeline_checker #(.WIDTH(32), .CUT_EVERY(1), .EXTRA_REGS(2)) cut1x2(done[24]);
+    pipeline_checker #(.SIZE(16), .CUT_EVERY(1)) cut1s16(done[25]);
+    pipeline_checker #(.SIZE(10), .CUT_EVERY(2), .ASCENDING(0)) cut2s10(done[26]);
+    pipeline_checker #(.SIZE(3), .CUT_EVERY(1)) cut1s3(done[27]);
+    pipeline_checker #(.SIZE(8), .CUT_EVERY(9)) cut9(done[28]);
     initial begin wait (&done); $display("PASS: streaming pipeline regression"); $finish; end
     initial begin #10000; $fatal(1, "Pipeline tests timed out"); end
 endmodule

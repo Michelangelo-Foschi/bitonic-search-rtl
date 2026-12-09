@@ -8,7 +8,8 @@ module bitonic_sort_pipeline #(
     parameter integer WIDTH = 64,
     parameter integer SIZE = 8,
     parameter bit ASCENDING = 1'b1,
-    parameter integer EXTRA_REGS = 0
+    parameter integer EXTRA_REGS = 0,
+    parameter integer CUT_EVERY = 0
 ) (
     input wire clk,
     input wire rst,
@@ -20,7 +21,8 @@ module bitonic_sort_pipeline #(
     localparam integer LOG_SIZE = (SIZE > 1) ? $clog2(SIZE) : 0;
     localparam integer PADDED_SIZE = 1 << LOG_SIZE;
     localparam integer LEVELS = LOG_SIZE * (LOG_SIZE + 1) / 2;
-    localparam integer LATENCY = EXTRA_REGS + 2;
+    localparam integer CUTS = (CUT_EVERY > 0 && LEVELS > 1) ? (LEVELS-1)/CUT_EVERY : 0;
+    localparam integer LATENCY = EXTRA_REGS + 2 + CUTS;
     localparam [WIDTH-1:0] PADDING = ASCENDING ? {WIDTH{1'b1}} : {WIDTH{1'b0}};
 
     wire [PADDED_SIZE*WIDTH-1:0] level_bus [0:LEVELS];
@@ -51,7 +53,10 @@ module bitonic_sort_pipeline #(
         for (genvar group_log = 1; group_log <= LOG_SIZE; group_log++) begin : group
             for (genvar sublevel = 0; sublevel < group_log; sublevel++) begin : stage
                 localparam integer LEVEL = group_log*(group_log-1)/2 + sublevel;
+        
                 localparam integer DISTANCE = 1 << (group_log-1-sublevel);
+                localparam bit CUT = CUT_EVERY > 0 && (LEVEL+1) < LEVELS &&
+                    ((LEVEL+1) % (CUT_EVERY > 0 ? CUT_EVERY : 1)) == 0;
                 wire [PADDED_SIZE*WIDTH-1:0] compared;
 
                 for (genvar lane = 0; lane < PADDED_SIZE; lane++) begin : pair
@@ -65,7 +70,13 @@ module bitonic_sort_pipeline #(
                         assign compared[OTHER*WIDTH +: WIDTH] = ordered ? b : a;
                     end
                 end
-                assign level_bus[LEVEL+1] = compared;
+                if (CUT) begin : pipeline
+                    (* shreg_extract = "no" *) reg [PADDED_SIZE*WIDTH-1:0] q;
+                    always @(posedge clk) q <= compared;
+                    assign level_bus[LEVEL+1] = q;
+                end else begin : combinational
+                    assign level_bus[LEVEL+1] = compared;
+                end
             end
         end
 

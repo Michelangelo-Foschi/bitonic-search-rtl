@@ -6,7 +6,8 @@ module bitonic_timing_top #(
     parameter integer WIDTH = 64,
     parameter integer SIZE = 8,
     parameter bit ASCENDING = 1'b1,
-    parameter integer EXTRA_REGS = 0
+    parameter integer EXTRA_REGS = 0,
+    parameter integer CUT_EVERY = 0
 ) (
     input wire clk,
     input wire rst,
@@ -23,7 +24,7 @@ module bitonic_timing_top #(
     end
     bitonic_sort_pipeline #(
         .WIDTH(WIDTH), .SIZE(SIZE), .ASCENDING(ASCENDING),
-        .EXTRA_REGS(EXTRA_REGS)
+        .EXTRA_REGS(EXTRA_REGS), .CUT_EVERY(CUT_EVERY)
     ) sorter (
         .clk(clk), .rst(rst), .in_valid(in_valid), .in(input_lanes),
         .out_valid(out_valid), .out(output_lanes)
